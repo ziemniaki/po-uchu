@@ -24,20 +24,21 @@ const say=s=>{$("status").textContent=s};
 const materials=["Ciśnienie basu","Styki i wyładowania","Rój i skanowanie","Mantra i perkusja"];
 async function bankReady(){
   if(waves)return;
-  const response=await fetch("./mantra.wav?v=3");
+  const response=await fetch("./mantra.wav?v=4");
   if(!response.ok)throw Error("voice download");
   waves=bank(new Uint8Array(await response.arrayBuffer()));
 }
 try{
-  const hz=Number(localStorage.getItem("po-uchu-bass-hz"));
+  const hz=Number(localStorage.getItem("po-uchu-bass-hz-d"));
   if(hz>=25 && hz<=100)$("bassHz").value=hz;
-  if(localStorage.getItem("po-uchu-bass-mode")==="pedal")$("bassMode").value="pedal";
+  const m=localStorage.getItem("po-uchu-bass-mode-d");
+  if(m==="pedal" || m==="noise")$("bassMode").value=m;
 }catch{}
 function tune(){
   $("bassHz").disabled=$("bassMode").value!=="pedal" || !!session || starting;
   try{
-    localStorage.setItem("po-uchu-bass-mode",$("bassMode").value);
-    if($("bassHz").validity.valid)localStorage.setItem("po-uchu-bass-hz",$("bassHz").value);
+    localStorage.setItem("po-uchu-bass-mode-d",$("bassMode").value);
+    if($("bassHz").validity.valid)localStorage.setItem("po-uchu-bass-hz-d",$("bassHz").value);
   }catch{}
 }
 $("bassMode").onchange=tune;$("bassHz").onchange=tune;tune();
@@ -214,7 +215,7 @@ function figure(time,seed){
 window.addEventListener("resize",()=>figure(lastTime,session?.seed||0));
 figure(0,0);
 
-const cacheName="po-uchu-stage-v3", files=["koncert.html","stage.css?v=3","music.js?v=3","stage.js?v=3","mantra.wav?v=3"];
+const cacheName="po-uchu-stage-v4", files=["koncert.html","stage.css?v=4","music.js?v=4","stage.js?v=4","mantra.wav?v=4"];
 async function checkOffline(){
   if(!("caches" in window) || !navigator.serviceWorker?.controller)return false;
   const worker=navigator.serviceWorker.controller, channel=new MessageChannel();
@@ -228,7 +229,7 @@ async function checkOffline(){
   return (await Promise.all(files.map(f=>cache.match(new URL(f,document.baseURI))))).every(Boolean);
 }
 function offlineState(ok){
-  offlineOK=ok;$("badge").textContent=ok?"● Gotowe offline · III":"Edycja III";
+  offlineOK=ok;$("badge").textContent=ok?"● Gotowe offline · III (D)":"Edycja III (D)";
   $("badge").classList.toggle("ready",ok);
 }
 $("prepare").onclick=async()=>{
@@ -245,7 +246,7 @@ $("prepare").onclick=async()=>{
         await new Promise(resolve=>setTimeout(resolve,150));
       }
     }
-    offlineState(true);say("Gotowe offline · III. W trybie samolotowym otwórz stronę ponownie i sprawdź odsłuch mantry.");
+    offlineState(true);say("Gotowe offline · III (D). W trybie samolotowym otwórz stronę ponownie i sprawdź odsłuch mantry.");
   }catch{
     offlineState(false);say("Nie udało się potwierdzić zapisu. Otwórz link w Safari lub Chrome przy dostępie do sieci i ponów.");
   }finally{$("prepare").disabled=!!session||starting}
