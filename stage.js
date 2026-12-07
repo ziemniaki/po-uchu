@@ -21,16 +21,37 @@ function remember(){
 $("repeat").onchange=remember;$("seed").onchange=remember;
 const fmt=t=>String(Math.floor(t/60)).padStart(2,"0")+":"+String(Math.floor(t%60)).padStart(2,"0");
 const say=s=>{$("status").textContent=s};
-function bankReady(){return waves||(waves=bank())}
+const materials=["Ciśnienie basu","Styki i wyładowania","Rój i skanowanie","Mantra i perkusja"];
+async function bankReady(){
+  if(waves)return;
+  const response=await fetch("./mantra.wav?v=2");
+  if(!response.ok)throw Error("voice download");
+  waves=bank(new Uint8Array(await response.arrayBuffer()));
+}
+try{
+  const hz=Number(localStorage.getItem("po-uchu-bass-hz"));
+  if(hz>=25 && hz<=100)$("bassHz").value=hz;
+  if(localStorage.getItem("po-uchu-bass-mode")==="pedal")$("bassMode").value="pedal";
+}catch{}
+function tune(){
+  $("bassHz").disabled=$("bassMode").value!=="pedal" || !!session || starting;
+  try{
+    localStorage.setItem("po-uchu-bass-mode",$("bassMode").value);
+    if($("bassHz").validity.valid)localStorage.setItem("po-uchu-bass-hz",$("bassHz").value);
+  }catch{}
+}
+$("bassMode").onchange=tune;$("bassHz").onchange=tune;tune();
 function clock(t){
   t=Math.min(480,Math.max(0,t)); lastTime=t;
+  $("material").textContent=materials[Math.min(3,Math.floor(t/120))];
   $("clock").textContent=fmt(t);
   $("leader").textContent=t===480?"Koniec":leaders[Math.min(3,Math.floor(t/120))];
   [...$("timeline").children].forEach((el,i)=>el.style.setProperty("--done",Math.max(0,Math.min(100,(t-i*120)/1.2))+"%"));
 }
 function controls(){
   const busy=!!session || starting, paused=!!session && ac.state!=="running";
-  for(const id of ["test","prepare","finale","seed","repeat"]) $(id).disabled=busy;
+  for(const id of ["test","prepare","finale","contacts","swarm","seed","repeat","bassMode"]) $(id).disabled=busy;
+  $("bassHz").disabled=busy || $("bassMode").value!=="pedal";
   $("play").disabled=busy && !paused;
   $("playtext").textContent=paused?"Wznów dźwięk":session?(session.test?"Trwa próba stereo":"Trwa wykonanie"):starting?"Przygotowanie…":"Graj 8:00";
   $("playsym").textContent=busy && !paused?"●":"▶";
@@ -100,6 +121,10 @@ async function begin(from=0,test=false){
   if(!test && (!/^\d{1,10}$/.test(value) || Number(value)>4294967295)){
     $("rehearsal").open=true;say("Wpisz numer wariantu od 0 do 4294967295.");field.focus();return;
   }
+  const hz=$("bassMode").value==="pedal"?Number($("bassHz").value):0;
+  if(!test && $("bassMode").value==="pedal" && !(hz>=25 && hz<=100)){
+    $("rehearsal").open=true;say("Podaj częstotliwość basu od 25 do 100 Hz.");$("bassHz").focus();return;
+  }
   starting=true;controls();
   try{
     if(!ac){
@@ -109,11 +134,11 @@ async function begin(from=0,test=false){
         if(session && ac.state!=="running")say("Dźwięk wstrzymany przez telefon. Dotknij „Wznów dźwięk”.");
       };
     }
-    await ac.resume();bankReady();
+    await ac.resume();if(!test)await bankReady();
     let seed=Number(value)>>>0;
     if(!test && runNumber && !$("repeat").checked && seed===lastSeed)seed=drawSeed();
     if(!test){field.value=seed;lastSeed=seed;runNumber++;remember()}
-    const s={from,next:from,test,seed,events:test?[]:score(seed),nodes:new Set(),gain:ac.createGain()};
+    const s={from,next:from,test,seed,events:test?[]:score(seed,hz),nodes:new Set(),gain:ac.createGain()};
     s.gain.connect(ac.destination);s.origin=ac.currentTime+.12;session=s;
     if(test){
       const dur=4.5, channels=[new Float32Array(SR*dur),new Float32Array(SR*dur)];
@@ -129,14 +154,14 @@ async function begin(from=0,test=false){
       enqueue(s,channels,s.origin);
       $("who").textContent="Kanał";$("mode").textContent="Próba stereo";say("Kolejność sygnałów · lewy, prawy, środek.");
     } else {
-      $("mode").textContent=from?"Odsłuch finału":"Czas wykonania";
+      $("mode").textContent=from?"Odsłuch części":"Czas wykonania";
       $("rehearsal").open=false;clock(from);
-      say(from?"Odsłuch finału · od 06:00.":"Wykonanie rozpoczęte. Pierwsze 14 sekund należy do Sebastiana.");
+      say(from?materials[from/120]+" · od "+fmt(from)+".":"Wykonanie rozpoczęte. Pierwsze 14 sekund należy do Sebastiana.");
     }
     tick(s);s.timer=setInterval(()=>tick(s),160);wake(s);
   }catch(err){
     if(session)end();
-    say("Nie udało się uruchomić dźwięku. Otwórz aplikację w Safari lub Chrome i spróbuj ponownie.");
+    say("Nie udało się wczytać dźwięku. Przy dostępie do sieci otwórz stronę w Safari lub Chrome i wybierz „Przygotuj offline”.");
     console.error(err);
   }finally{starting=false;controls()}
 }
@@ -145,7 +170,7 @@ $("play").onclick=async()=>{
   else begin();
 };
 $("test").onclick=()=>begin(0,true);
-$("finale").onclick=()=>begin(360);
+$("contacts").onclick=()=>begin(120);$("swarm").onclick=()=>begin(240);$("finale").onclick=()=>begin(360);
 $("stop").onclick=()=>{if(confirmStop || session?.test)end();else{confirmStop=true;controls()}};
 $("cancel").onclick=()=>{confirmStop=false;controls()};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){wake(session);if(session)tick(session)}});
@@ -163,15 +188,22 @@ function figure(time,seed){
   for(let x=14;x<w;x+=24){pen.moveTo(x,0);pen.lineTo(x,h)}
   for(let y=10;y<h;y+=24){pen.moveTo(0,y);pen.lineTo(w,y)}pen.stroke();
   const phase=time*.42+(seed%83)*.04;
-  const complexity=time>=360?1.45:1;
-  for(let j=0;j<35;j++){
-    const v=j/34-.5;pen.beginPath();
-    for(let i=0;i<=300;i++){
-      const x=i/300;
-      const double=Math.exp(-((x-.13)**2)/.00012)+.77*Math.exp(-((x-.215)**2)/.00022);
-      const body=Math.exp(-((x-.62)**2)/.041);
-      const wave=(.62*Math.sin(29*x+v*5+phase*.18)+.30*Math.sin(62*x-v*6+phase*.4)+.09*Math.sin(133*x+v*9))*complexity;
-      const y=h*(.52+(.66*v+.29*wave)*body+.35*double*Math.sin(v*4+10*x));
+  const section=Math.min(3,Math.floor(time/120));
+  for(let j=0;j<23;j++){
+    const v=j/22-.5;pen.beginPath();
+    for(let i=0;i<=220;i++){
+      const x=i/220;
+      let excursion;
+      if(section===0)excursion=.22*Math.sin(7*x+v*5+phase*.06)+.12*Math.sin(17*x+v*2);
+      else if(section===1)excursion=.36*Math.pow(Math.max(0,Math.cos(30*x+v*.45)),19)*Math.sin(150*x+v*9);
+      else if(section===2)excursion=.36*Math.sin(29*x+v*5+phase*.22)*Math.cos(6*x+v*4)+.04*Math.sin(145*x+phase);
+      else{
+        const double=Math.exp(-((x-.13)**2)/.00012)+.77*Math.exp(-((x-.215)**2)/.00022);
+        const body=Math.exp(-((x-.62)**2)/.041);
+        const wave=.62*Math.sin(29*x+v*5+phase*.18)+.30*Math.sin(62*x-v*6+phase*.4)+.09*Math.sin(133*x+v*9);
+        excursion=.38*wave*body+.39*double*Math.sin(v*4+10*x);
+      }
+      const y=h*(.52+.22*v+excursion);
       if(!i)pen.moveTo(0,y);else pen.lineTo(x*w,y);
     }
     pen.strokeStyle=j%7===0?"rgba(243,193,142,.76)":"rgba(167,226,190,.50)";
@@ -181,30 +213,40 @@ function figure(time,seed){
 window.addEventListener("resize",()=>figure(lastTime,session?.seed||0));
 figure(0,0);
 
-const cacheName="po-uchu-stage-v1", files=["index.html","stage.css","music.js","stage.js"];
+const cacheName="po-uchu-stage-v2", files=["koncert.html","stage.css?v=2","music.js?v=2","stage.js?v=2","mantra.wav?v=2"];
 async function checkOffline(){
   if(!("caches" in window) || !navigator.serviceWorker?.controller)return false;
+  const worker=navigator.serviceWorker.controller, channel=new MessageChannel();
+  const version=await new Promise(resolve=>{
+    const timeout=setTimeout(()=>{channel.port1.close();resolve(null)},700);
+    channel.port1.onmessage=e=>{clearTimeout(timeout);channel.port1.close();resolve(e.data)};
+    worker.postMessage("edition",[channel.port2]);
+  });
+  if(version!==cacheName)return false;
   const cache=await caches.open(cacheName);
   return (await Promise.all(files.map(f=>cache.match(new URL(f,document.baseURI))))).every(Boolean);
 }
 function offlineState(ok){
-  offlineOK=ok;$("badge").textContent=ok?"● Gotowe offline":"Tryb koncertowy";
+  offlineOK=ok;$("badge").textContent=ok?"● Gotowe offline · II":"Edycja II";
   $("badge").classList.toggle("ready",ok);
 }
 $("prepare").onclick=async()=>{
   $("prepare").disabled=true;
   try{
     if(!navigator.serviceWorker)throw Error("unsupported");
-    say("Zapisuję instrument na tym urządzeniu…");
-    await Promise.race([(async()=>{
-      await navigator.serviceWorker.register("./sw.js");
-      await navigator.serviceWorker.ready;
-      if(!navigator.serviceWorker.controller)await new Promise(resolve=>navigator.serviceWorker.addEventListener("controllerchange",resolve,{once:true}));
-      if(!await checkOffline())throw Error("missing cache");
-    })(),new Promise((_,reject)=>setTimeout(()=>reject(Error("timeout")),18000))]);
-    offlineState(true);say("Gotowe offline. Włącz tryb samolotowy, otwórz stronę ponownie i sprawdź stereo.");
+    say("Zapisuję instrument i polski głos na tym urządzeniu…");
+    if(!await checkOffline()){
+      const reg=await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});
+      if(!reg.installing)await reg.update();
+      const until=Date.now()+22000;
+      while(!await checkOffline()){
+        if(Date.now()>until)throw Error("incomplete concert cache");
+        await new Promise(resolve=>setTimeout(resolve,150));
+      }
+    }
+    offlineState(true);say("Gotowe offline · II. W trybie samolotowym otwórz stronę ponownie i sprawdź odsłuch mantry.");
   }catch{
-    offlineState(false);say("Nie udało się potwierdzić zapisu. Otwórz link bezpośrednio w Safari lub Chrome przy dostępie do sieci i ponów.");
+    offlineState(false);say("Nie udało się potwierdzić zapisu. Otwórz link w Safari lub Chrome przy dostępie do sieci i ponów.");
   }finally{$("prepare").disabled=!!session||starting}
 };
-checkOffline().then(ok=>{offlineState(ok);if(ok&&!session)say("Instrument zapisany na tym urządzeniu. Możesz wykonać próbę stereo.")}).catch(()=>{});
+checkOffline().then(ok=>{offlineState(ok);if(ok&&!session)say("Instrument i głos zapisane na tym urządzeniu.")}).catch(()=>{});

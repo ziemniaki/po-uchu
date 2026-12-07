@@ -1,221 +1,296 @@
-/* Po uchu. A lineage of three attacks, then an instrumental takeover. */
-(function (root) {
+/* Po uchu II: pressure / contacts / compound wings / speech and breakage. */
+(function(root){
   "use strict";
-  const SR = 44100, DURATION = 480, TAU = 2 * Math.PI;
-  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-  function random(seed) {
-    return () => {
-      seed = (seed + 0x6d2b79f5) >>> 0;
-      let n = Math.imul(seed ^ seed >>> 15, seed | 1);
-      n ^= n + Math.imul(n ^ n >>> 7, n | 61);
-      return ((n ^ n >>> 14) >>> 0) / 4294967296;
+  const SR=44100,DURATION=480,TAU=2*Math.PI;
+  const {sin,cos,exp,tanh,abs,pow}=Math;
+  const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
+  function random(seed){
+    return ()=>{
+      seed=(seed+0x6d2b79f5)>>>0;
+      let n=Math.imul(seed^seed>>>15,seed|1);
+      n^=n+Math.imul(n^n>>>7,n|61);
+      return ((n^n>>>14)>>>0)/4294967296;
     };
   }
-  // Each object is excited independently. No recorded or remote samples.
-  function bank() {
-    const waves = {}, noise = random(19671), sin = Math.sin, exp = Math.exp;
-    function make(name, duration, waveform) {
-      const buf = new Float32Array(Math.ceil(duration * SR));
-      let peak = 0.0001;
-      for (let i = 0; i < buf.length; i++) {
-        const t = i / SR;
-        buf[i] = waveform(t, duration) * Math.min(1, t / .0008, (duration - t) / .025);
-        peak = Math.max(peak, Math.abs(buf[i]));
+  function band(hz,q=1){
+    const w=TAU*hz/SR,a=sin(w)/(2*q),b=a/(1+a),a1=2*cos(w)/(1+a),a2=(a-1)/(1+a);
+    let z1=0,z2=0,x1=0,x2=0;
+    return x=>{const y=b*(x-x2)+a1*z1+a2*z2;x2=x1;x1=x;z2=z1;z1=y;return y};
+  }
+  // Mono PCM WAV carried with the score. Linear upsampling gives the same
+  // attack and clip length at every device's hardware sample rate.
+  function readVoice(bytes){
+    const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const id=p=>String.fromCharCode(...bytes.subarray(p,p+4));
+    let rate=0;
+    for(let p=12;p+8<=v.byteLength;){
+      const size=v.getUint32(p+4,true),at=p+8;
+      if(id(p)==="fmt "){
+        if(v.getUint16(at,true)!==1 || v.getUint16(at+2,true)!==1 || v.getUint16(at+14,true)!==16)throw Error("voice PCM format");
+        rate=v.getUint32(at+4,true);
       }
-      for (let i = 0; i < buf.length; i++) buf[i] /= peak;
-      waves[name] = buf;
+      if(id(p)==="data" && rate){
+        if(at+size>v.byteLength || size<rate)throw Error("incomplete voice");
+        const count=size>>1,out=new Float32Array(Math.round(count*SR/rate));
+        for(let i=0;i<out.length;i++){
+          const pos=i*rate/SR,j=Math.min(count-1,Math.floor(pos)),f=pos-j;
+          const x=v.getInt16(at+j*2,true),y=v.getInt16(at+2*Math.min(j+1,count-1),true);
+          out[i]=(x+(y-x)*f)/32768;
+        }
+        return out;
+      }
+      p=at+size+(size%2);
     }
-    const tone = (phase) => sin(TAU * phase);
-    const bend = (t, end, extra, decay) => t * end + extra * (1 - exp(-t * decay)) / decay;
-    make("wood", .24, t => tone(bend(t, 715, 530, 55)) * exp(-48*t) +
-      .51*tone(1760*t)*exp(-72*t) + .2*(noise()-.5)*exp(-260*t));
-    make("wire", 3.8, t => {
-      const p = bend(t, 222, 285, 3.7);
-      return (tone(p + .17*tone(p*1.417)*exp(-3*t)) + .61*tone(p*2.013)*exp(-1.6*t) +
-        .36*tone(p*3.93)*exp(-2.2*t) + .2*tone(p*6.37)*exp(-4*t))*exp(-1.45*t);
-    });
-    make("throat", 5.2, (t,d) => {
-      const p = bend(t, 121, 104, 1.1) + .06*tone(4.3*t);
-      const vowel = .5+.5*tone(.22*t-.23);
-      let z = 0;
-      for (let k=1; k<=19; k++) {
-        const a = .24/k + exp(-((k-4-3*vowel)**2)/3.2) + .42*exp(-((k-13+3*vowel)**2)/5.5);
-        z += a*tone(k*p+.05*tone(t*1.6+k));
+    throw Error("missing mantra");
+  }
+  function bank(voiceBytes){
+    const waves={mantra:readVoice(voiceBytes)},r=random(178123);
+    const noise=()=>2*r()-1;
+    function make(name,seconds,gen){
+      const out=new Float32Array(Math.ceil(seconds*SR));
+      let peak=.0001;
+      for(let i=0;i<out.length;i++){
+        const t=i/SR;
+        out[i]=gen(t,i)*Math.min(1,t/.00013,(seconds-t)/Math.min(.014,seconds*.1));
+        peak=Math.max(peak,abs(out[i]));
       }
-      return z*Math.min(1,t/.42)*exp(-.65*t)*Math.min(1,(d-t)/.8);
+      for(let i=0;i<out.length;i++)out[i]/=peak;
+      waves[name]=out;
+    }
+
+    // Friction below the ensemble, with broad noise bands and beating envelopes.
+    const low1=band(44,.78),low2=band(51,.83),low3=band(73,.78),low4=band(60,.72);
+    make("pressure",15,t=>{
+      const x=noise(),y=low2(low1(x))+.52*low4(low3(x));
+      return y*(.52+.22*sin(t*1.41+.7*sin(.73*t))+.17*cos(2.12*t));
     });
-    make("plate", 5.1, t => {
-      const p=bend(t,152,87,1.8);
-      return (tone(p)+.72*tone(1.403*p+.35*tone(3.1*p)*exp(-.8*t))+
-        .52*tone(2.731*p)+.37*tone(4.172*p)*exp(-.8*t)+.18*tone(6.39*p))*exp(-.76*t);
+    make("pedal",13,t=>{
+      const ph=TAU*55*t;
+      return (sin(ph)+(.13+.09*sin(t*.71))*sin(2*ph+.08*sin(t*2))+.04*cos(3*ph))*(.65+.17*sin(t*.93));
     });
-    make("kick", .63, t => Math.tanh(1.9*tone(bend(t,48,150,29)))*exp(-7.3*t) + .12*exp(-200*t)*(noise()-.5));
-    let low=0, previous=0;
-    make("skin", .39, t => {
-      const n=2*noise()-1; low+=.27*(n-low);
-      return (.85*(n-low)+.25*low)*(exp(-19*t)+.46*exp(-(((t-.038)/.014)**2))) +
-        .65*tone(bend(t,165,83,36))*exp(-21*t);
+
+    // Contacts: bipolar charge discharge, unstable sample-and-hold, tearing film.
+    const brush1=band(2650,.85),brush2=band(6500,.95);
+    let previous=0,held=0;
+    make("spark",.032,(t,i)=>{
+      const x=noise(),dx=x-previous;previous=x;
+      return dx*(exp(-t*1350)+.58*exp(-abs(t-.0023)*1900))+.20*brush2(x)*exp(-t*260);
     });
-    make("foil", .32, t => {
-      const n=2*noise()-1, h=n-previous; previous=n;
-      return (.6*h+.25*Math.sign(tone(3120*t))*tone(4133*t))*exp(-32*t);
+    make("relay",.105,(t,i)=>{
+      if(i%13===0)held=noise();
+      const f=brush1(held);
+      return f*(exp(-t*150)+.48*exp(-abs(t-.013)*420)+.29*exp(-abs(t-.032)*620));
     });
-    make("bass", 1.7, t => {
-      const p=bend(t,55,49,12);
-      return Math.tanh(1.8*(tone(p)+.4*tone(2*p+.53*tone(1.5*p)*exp(-4*t))+
-        .22*tone(3*p)))*exp(-3*t);
+    make("foil",.48,t=>{
+      const x=noise(),g=.25+.75*pow(sin(72*t+16*t*t),8);
+      return (.55*brush1(x)+brush2(x))*(1-exp(-100*t))*exp(-9*t)*g;
+    });
+    const dustFilter=band(3900,.7);
+    let dust=0;
+    make("oxide",.75,t=>{
+      const x=noise();dust*=.84;if(r()<.002+.016*t)dust=noise();
+      return dustFilter(dust+.055*x)*(.25+.75*sin(Math.PI*t/.75)**2);
+    });
+
+    // The buzz and the scanner share one excitation. A pair of asymmetric
+    // impulses models the strokes; a short chirp is triggered by each cycle.
+    for(let morph=0;morph<5;morph++){
+      let phase=0,age=0,chirp=0,jitter=0,air=0;
+      const shell=band(1500+morph*190,1.08),edge=band(2900,1.4);
+      make("wing"+morph,3.8,(t)=>{
+        const m=morph/4,pass=t/3.8;
+        jitter+=.00095*(noise()-jitter);
+        const speed=(162+20*morph+18*sin(2.35*t)+8*sin(10.4*t)+110*jitter)*(1.12-.25*pass);
+        phase+=speed*(1-.960*m*m)/SR;
+        if(phase>=1){phase-=1;age=0;chirp=0}
+        age+=1/SR;
+        const w=TAU*phase;
+        const flap=exp(-19*(1-cos(w)))-.74*exp(-31*(1-cos(w-2.32)));
+        const ring=(shell(flap)+.48*edge(flap))*(.72+.28*sin(25*t+sin(7*t)));
+        const hz=370+3100*exp(-age/(.001+.019*m))+250*sin(2*t);
+        chirp+=TAU*hz/SR;
+        air+=.11*(noise()-air);
+        const scan=sin(chirp+1.6*sin(chirp*.53)*exp(-age*48))*exp(-age/(.004+.028*m));
+        return ((1-m)*(.52*flap+1.8*ring+.095*air)+m*.82*scan)*
+          (.15+.85*exp(-((pass-.49)**2)/.075))*(1+.07*sin(33*t));
+      });
+    }
+    make("beam",.62,t=>{
+      const ph=TAU*(390*t+255*(1-exp(-14*t)));
+      return tanh(1.7*sin(ph+2.7*sin(ph*.31)*exp(-13*t)))*exp(-10*t);
+    });
+    // The struck membrane splits into a distorted kick and an unstable noise snare.
+    const shell=band(390,.83),skin=band(1800,.75),metal=band(5900,1.2);
+    let last=0;
+    make("piston",.52,t=>{
+      const p=TAU*(48*t+5.9*(1-exp(-35*t))+1.33*(1-exp(-120*t)));
+      return (tanh((3.1+2*exp(-12*t))*(sin(p)+.42*sin(2.014*p)*exp(-9*t)))+
+        .21*metal(noise())*exp(-140*t))*exp(-8.8*t);
+    });
+    make("fracture",.34,t=>{
+      const x=noise(),dy=x-last;last=x;
+      return tanh(2*(shell(x)*1.6+skin(x)+.19*dy))*(exp(-20*t)+.64*exp(-abs(t-.027)*77));
+    });
+    make("shear",.30,t=>{
+      const x=metal(noise());
+      return tanh(2.1*x)*exp(-22*t)*(.32+.68*(sin(245*t+450*t*t)>-.3));
     });
     return waves;
   }
 
-  function score(seed) {
-    const r=random(seed), pick=a=>a[Math.floor(r()*a.length)], range=(lo,hi)=>lo+(hi-lo)*r();
+  function score(seed,rootHz=0){
+    const r=random(seed),range=(a,b)=>a+(b-a)*r(),pick=a=>a[Math.floor(r()*a.length)];
     const events=[];
-    function hit(t, voice, amp, rate=1, pan=0, dur=12, offset=0, reverse=false) {
-      if (t >= 0 && t < DURATION)
-        events.push({t,voice,amp,rate,pan:clamp(pan,-1,1),dur,offset,reverse});
+    function hit(t,voice,amp,rate=1,pan=0,dur=20,opts={}){
+      if(t<0 || t>=480 || dur<=0)return;
+      events.push({t,voice,amp,rate,pan,dur,offset:0,reverse:false,attack:.0004,release:.012,...opts});
     }
-    const original={gap:.178,wait:.51,ratio:1,tail:1.75,pan:-.22};
-    const memory=[original]; let m=original;
-    function inherit() {
-      m={...(r()<.65 ? m : pick(memory))};
-      switch(Math.floor(r()*5)) {
-        case 0: m.gap=clamp(m.gap*pick([.8,1.25,1.5]),.11,.27); break;
-        case 1: m.wait=clamp(m.wait*pick([.7,1.32]),.24,1.25); break;
-        case 2: m.ratio=clamp(m.ratio*pick([.875,1.125,1.2]),.65,1.7); break;
-        case 3: m.tail=clamp(m.tail*pick([.6,1.5]),.4,3.8); break;
-        default: m.pan=range(-.65,.65);
+    // I. Long central pressure swells. Only the optional pedal follows a pitch.
+    for(let t=14;t<117;){
+      const len=Math.min(range(8,15),119.6-t);
+      hit(t,"pressure",rootHz?.29:.56,range(.86,1.09),0,len,{attack:range(1.5,2.8),release:2.4});
+      if(rootHz)hit(t,"pedal",.32,clamp(rootHz,25,100)/55,0,len,{attack:1.75,release:2.2});
+      t+=len+range(.45,3.5);
+    }
+
+    // II. Three clocks inside one packet. The outer empty space belongs to Jan.
+    // Accent spacing is inherited across packets; only one gap rotates at a time.
+    let gaps=[3,2,5,3], unit=range(.056,.073);
+    for(let t=120.35,p=0;t<237;p++){
+      if(p%3===2)gaps.push(gaps.shift());
+      const length=pick([3,4,5,6]), side=p%2?1:-1;
+      let step=0;
+      for(let j=0;j<length;j++){
+        const at=t+step*unit, gap=gaps[j%4]*unit;
+        hit(at,j%3?"spark":"relay",j===0?.52:range(.20,.42),range(.81,1.27),side*(.26+.1*j));
+        if((j+p)%3===1){
+          const n=pick([3,5,7]);
+          for(let k=1;k<n;k++)hit(at+gap*k/n,"spark",.23*(1-k/(n+1)),1.15+.12*k,-side*.65,.009);
+        }
+        if((j+p)%4===2)hit(at+.011,"foil",.27,range(.66,1.34),-side*.72,gap*.88,{reverse:p%3===1,attack:.006});
+        step+=gaps[j%4];
       }
-      memory.push(m); if(memory.length>7) memory.shift();
+      if(p%3===0)hit(t+step*unit+.09,"oxide",.34,range(.78,1.38),-.5*side,.6,{panEnd:.5*side});
+      if(p%4===3)unit=range(.048,.084);
+      t+=step*unit+range(.9,3.9)+(p%5===3?2.45:0);
     }
-    function pair(t, g, a, p) {
-      hit(t,"wood",a,g.ratio,p);
-      hit(t+g.gap,"wood",a*.77,g.ratio*1.126,p+.1);
-    }
-    function phrase(t,g,a,split=false) {
-      const p=split ? -.72:g.pan, reply=t+g.gap+g.wait;
-      pair(t,g,a,p);
-      hit(reply,"wire",a*1.22,g.ratio,split?.69:-p,g.tail);
-      hit(reply+.073,"wire",a*.18,g.ratio*.998,-.56,g.tail);
-      if(split) {
-        hit(reply+range(.45,1.5),"throat",a*1.15,g.ratio*.91,.72,4.7);
-        hit(reply+1.93,"wire",a*.32,g.ratio*1.5,-.51,.7,.08,true);
+
+    // III. Multiple fly-bys approach at different speeds, then lock into the scanner.
+    for(let t=240.65,p=0;t<356;p++){
+      const progress=(t-240)/120,morph=Math.min(4,Math.floor(progress*5));
+      const size=progress<.22?pick([1,1,2]):pick([2,3,4]);
+      const dir=p%2?-1:1;
+      for(let j=0;j<size;j++){
+        const at=t+j*range(.19,.62), speed=range(.76,1.29);
+        hit(at,"wing"+morph,.48/Math.sqrt(size),speed,dir*range(-.94,-.48),
+          Math.min(359.4-at,3.8/speed),{panEnd:dir*range(.4,.96),reverse:j===2&&morph>1,attack:.14,release:.22});
       }
-    }
-    [14,33,58,84,108].forEach((t,i)=>{
-      if(i>1) inherit(); phrase(t+(i ? range(-2,2):0),m,.24+i*.013);
-    });
-    for(let t=122;t<235;t+=range(7.5,15)) {
-      if(r()<.78) inherit();
-      phrase(t,m,range(.27,.38));
-      if(r()<.28) pair(t+2.17,m,.15,-m.pan);
-    }
-    for(let t=242;t<340;t+=range(7.4,13)) {
-      inherit(); phrase(t,m,range(.27,.39),true);
-      if(r()<.62) hit(t+3.6,"throat",.15,m.ratio*1.51,-.65,2.1,.2,true);
-    }
-    pair(347.2,m,.29,-.45);
-    pair(359.24,m,.37,-.15);
-    // The final pulse inherits the last interval played by the wooden pair.
-    const unit=m.gap, rootPitch=m.ratio;
-    function bloom(t,gain,length) {
-      hit(t,"plate",gain,rootPitch*.53,0,length);
-      hit(t+.018,"wire",gain*.63,rootPitch,-.83,length);
-      hit(t+.053,"plate",gain*.69,rootPitch*1.007,.82,length);
-      hit(t+.13,"throat",gain*.52,rootPitch*.76,-.55,length);
-    }
-    bloom(360,.73,5);
-    function grains(t, span, count, direction, level) {
-      for(let j=0;j<count;j++){
-        const f=j/count;
-        hit(t+span*f,"wire",level*range(.55,1)*(1-.35*f),
-          rootPitch*(.63+f*2.6),direction*(1.7*f-.85),range(.035,.145),range(.008,.33),j%3===0);
+      if(morph>=2){
+        const at=t+range(.28,1.7), d=range(.055,.105);
+        for(let j=0;j<2+morph;j++)hit(at+j*d,"wing"+morph,.28*pow(.76,j),.78+.18*j,
+          dir*(j%2?.65:-.65),d*.81,{offset:.86,reverse:j%2===1,attack:.003,release:.007});
       }
+      if(morph>=3)hit(t+.26,"beam",.34,range(.64,1.23),-.7*dir,.53,{panEnd:.88*dir,reverse:p%3===0});
+      t+=range(2.8,5.6)+(p%4===2?1.85:0);
     }
-    // Break cells have rests, ghost notes, unequal lengths and occasional ratchets.
-    const masks=[
-      [[0,7,10],[4,12],[2,6,9,14]],
-      [[0,3,11],[6,12,15],[2,5,8,14]],
-      [[0,6,9,14],[4,11],[2,7,10,13,15]]
-    ];
-    function breaks(start,end,intense) {
-      let bar=0;
-      for(let t=start;t<end;bar++){
-        const step=unit*(intense?.81:1);
-        const mask=pick(masks);
-        const size=bar%5===4 ? 12:16;
-        const bassRate=pick([.875,1,1,1.125,1.333])*rootPitch;
-        for(let i=0;i<size;i++){
-          const at=t+i*step+(i%2?.052*step:0);
-          if(at>=end || (bar%6===5 && i>=10)) continue;
-          if(mask[0].includes(i)){
-            hit(at,"kick",range(.56,.76),range(.92,1.08),0,.55);
-            if(i===0 || r()<.57) hit(at+.018,"bass",.47,bassRate,0,step*pick([1.5,2.8,4.1]));
+
+    // IV. 192 BPM backbone. Modules use unequal subdivisions against the backbeat.
+    // The phrase remains a dry, uncut foreground object in every seed.
+    const step=60/192/4;
+    function drums(start,end,chapter){
+      let bar=0,t=start;
+      while(t<end){
+        const span=bar%8===7?pick([12,14,18]):16;
+        const patterns=[[0,6,10,13],[0,3,8,11],[0,7,10,14],[0,5,8,15]];
+        const kicks=patterns[(bar+chapter)%patterns.length];
+        for(let i=0;i<span;i++){
+          const at=t+i*step;
+          if(at>=end || (bar%6===5 && i>=11) || (bar%9===6 && i<6))continue;
+          const cap=(n)=>Math.min(n,end-at);
+          const isKick=chapter===2?(i===0||i===10):kicks.includes(i);
+          if(isKick){
+            hit(at,"piston",i===0?.96:.74,range(.83,1.17),0,cap(step*pick([2.4,3.8,5])));
+            if(chapter===3&&i!==0)hit(at+.012,"beam",.23,1.35,-.65,step*.82,{reverse:true});
           }
-          if(mask[1].includes(i)) {
-            hit(at,"skin",range(.43,.64),range(.86,1.23),range(-.22,.22));
-            hit(at+.054,"wood",.22,rootPitch*1.25,.48);
+          if(i===4 || i===12 || (chapter===3 && i===9)){
+            hit(at,"fracture",i===9?.42:.72,range(.82,1.21),range(-.16,.16),cap(.27));
+            hit(at+.007,"relay",.32,1.3,bar%2?.6:-.6,.052);
           }
-          if(mask[2].includes(i) || (intense && r()<.25))
-            hit(at,"foil",range(.16,.33),range(.62,1.52),range(-.88,.88),step*.9);
-          if(i===size-2 && (intense || bar%3===1)){
-            const n=pick([3,5,7]);
-            for(let j=0;j<n && at+j*step/n<end;j++)
-              hit(at+j*step/n,"skin",.12+.19*j/n,.71+.87*j/n,(j/n-.5)*1.5,step/n*.88,.013);
+          if((i*5+bar)%13<4 || (chapter===3 && i%4===3)){
+            const side=(i+bar)%2?1:-1;
+            hit(at+(i%2?.009:0),"shear",range(.21,.41),range(.65,1.6),side*.72,cap(step*1.08));
+          }
+          if((i===14 && bar%3===1)||(chapter===3 && i===6 && bar%3===0)){
+            const n=pick([3,5,7,9]),w=step*1.7;
+            for(let k=0;k<n;k++){
+              const u=k/n;
+              hit(at+u*w,"fracture",.22+.26*u,.6+1.4*u,1.46*u-.73,w/n*.82,{offset:.016});
+            }
           }
         }
-        if(bar%3===1) grains(t,step*6,intense?22:14,bar%2?1:-1,.23);
-        if(bar%4===2) hit(t,"throat",.33,rootPitch*pick([.74,1.5]),-.43,step*size,.08,true);
-        t+=size*step;
+        if(bar%4===2 && chapter!==2){
+          const n=chapter===3?13:7, spacing=step*(chapter===3?.6:.89);
+          for(let j=0;j<n;j++)
+            hit(t+j*spacing,"wing4",.24+.09*j/n,.89+1.2*j/n,-.8+1.6*j/n,
+              spacing*.9,{offset:.44,reverse:j%2===0,attack:.0015});
+        }
+        if(bar%4===1 && chapter===2)
+          hit(t+step*6,"oxide",.55,.61,-.87,.79,{panEnd:.87,reverse:true,attack:.08});
+        bar++;t+=step*span;
       }
     }
-    grains(361.6,3.3,25,1,.26);
-    breaks(364.4,404.94,false);
-    // Exact two-second general pause is also enforced on signal tails in mix().
-    bloom(407,.67,4);
-    for(let t=407;t<431;t+=unit*pick([11,14,18])){
-      hit(t,"kick",.73,.85); hit(t+.035,"bass",.57,rootPitch*.87,0,1.6);
-      hit(t+unit*2,"skin",.55,.76,-.7);
-      grains(t+unit*3,unit*6,18,1,.33);
-    }
-    breaks(432,467.55,true);
-    bloom(465.8,.46,2.2);
-    pair(470,original,.35,-.18);
+    drums(362.75,404.98,1);
+    drums(407,427.5,2);
+    drums(427.5,474.7,3);
+    const slots=[...Array.from({length:9},(_,i)=>360.18+i*5),
+      ...Array.from({length:15},(_,i)=>407.05+i*4.94)];
+    slots.forEach((base,i)=>{
+      const t=base+(i===0||i===23?0:pick([0,.078125,.15625,.3125]));
+      hit(t,"mantra",.97,i===0||i===23?1:range(.945,1.055),0,10,{attack:.0004,release:.008});
+    });
     return events.sort((a,b)=>a.t-b.t);
   }
 
-  // Render independent sample-accurate tiles. A tile boundary never restarts a voice.
-  function mix(waves,events,from,seconds) {
+  function mix(waves,events,from,seconds){
     const start=Math.round(from*SR), frames=Math.round(seconds*SR);
     const left=new Float32Array(frames),right=new Float32Array(frames);
-    for(const e of events) {
+    const speech=new Float32Array(frames),duck=new Float32Array(frames);
+    for(const e of events){
       const onset=Math.round(e.t*SR);
-      if(onset>=start+frames) break;
-      const src=waves[e.voice], skip=Math.floor(e.offset*SR);
+      if(onset>=start+frames+SR*.036)break;
+      const src=waves[e.voice],skip=Math.floor(e.offset*SR);
       const life=Math.min(Math.floor((src.length-skip-1)/e.rate),Math.round(e.dur*SR));
-      const first=Math.max(0,start-onset), last=Math.min(life,start+frames-onset);
-      if(first>=last) continue;
-      const angle=(e.pan+1)*Math.PI/4, l=e.amp*Math.cos(angle),r=e.amp*Math.sin(angle);
-      const fadeIn=e.reverse||e.offset ? 190:25, fadeOut=Math.min(750,life*.26);
+      const pos=onset-start,voice=e.voice==="mantra";
+      if(voice){
+        const pre=Math.round(.036*SR),post=Math.round(.12*SR);
+        for(let k=Math.max(0,pos-pre);k<Math.min(frames,pos+life+post);k++){
+          const n=k-pos;
+          duck[k]=Math.max(duck[k],Math.min(1,(n+pre)/pre,(life+post-n)/post));
+        }
+      }
+      const first=Math.max(0,-pos),last=Math.min(life,frames-pos);
+      if(first>=last)continue;
+      const a=(e.pan+1)*Math.PI/4,b=((e.panEnd??e.pan)+1)*Math.PI/4;
+      const l0=cos(a),r0=sin(a),dl=(cos(b)-l0)/life,dr=(sin(b)-r0)/life;
+      const att=Math.max(1,e.attack*SR),rel=Math.max(1,Math.min(life*.45,e.release*SR));
       for(let n=first;n<last;n++){
-        const k=onset-start+n;
-        const pos=skip+(e.reverse ? life-1-n:n)*e.rate,idx=Math.floor(pos);
-        const s=(src[idx]+(src[idx+1]-src[idx])*(pos-idx))*Math.min(1,n/fadeIn,(life-n)/fadeOut);
-        left[k]+=l*s; right[k]+=r*s;
+        const index=skip+(e.reverse?life-1-n:n)*e.rate,j=Math.floor(index);
+        const sample=(src[j]+(src[j+1]-src[j])*(index-j))*e.amp*Math.min(1,n/att,(life-n)/rel);
+        const k=pos+n;
+        if(voice)speech[k]+=sample;
+        else {left[k]+=sample*(l0+n*dl);right[k]+=sample*(r0+n*dr)}
       }
     }
-    for(let i=0;i<frames;i++) {
-      const t=(start+i)/SR;
-      let gain=1;
-      if(t>=404.98 && t<407) gain=clamp((405-t)/.02,0,1);
-      if(t>=407 && t<407.012) gain=(t-407)/.012;
-      // Bound the analogue output with gentle saturation and fixed digital headroom.
-      left[i]=.85*Math.tanh(1.5*left[i])*gain;
-      right[i]=.85*Math.tanh(1.5*right[i])*gain;
+    for(let k=0;k<frames;k++){
+      const t=(start+k)/SR;
+      const pause=t>=404.976&&t<407?clamp((405-t)/.024,0,1):1;
+      const entry=t>=407&&t<407.016?(t-407)/.016:1;
+      const gain=pause*entry*(1-.64*duck[k]),v=speech[k]*.78;
+      left[k]=.89*tanh(1.56*(gain*left[k]+v));
+      right[k]=.89*tanh(1.56*(gain*right[k]+v));
     }
     return [left,right];
   }
   const api={SR,DURATION,bank,score,mix};
-  if(typeof module!=="undefined" && module.exports) module.exports=api;
-  else root.PoUchu=api;
+  if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.PoUchu=api;
 })(typeof self!=="undefined"?self:this);

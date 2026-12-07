@@ -1,31 +1,29 @@
-# Po uchu
+# Po uchu II
 
-[Otwórz instrument koncertowy](https://ziemniaki.github.io/po-uchu/)
+[Instrument koncertowy](https://ziemniaki.github.io/po-uchu/koncert.html)
 
-Partytura na trzy syntezatory i generatywną elektronikę stereo. Cztery równe części po dwie minuty. Wszystkie dźwięki telefonu powstają z syntezy. Każde wykonanie dostaje numeryczny wariant, który określa mutacje gestów, artykulację i rozkład przestrzenny.
+Osiem minut na trzy syntezatory i generatywną elektronikę stereo. Telefon pracuje bez mikrofonu. Licznik i granice części wyznacza zegar Web Audio. Żaden dźwięk nie wymaga usługi sieciowej podczas wykonania.
 
-## Przed koncertem
-
-1. Robert otwiera stronę bezpośrednio w Safari lub Chrome, przy dostępie do sieci. Wybiera **Przygotuj offline** i czeka na **Gotowe offline**.
-2. Włącza tryb samolotowy, zamyka kartę, otwiera ponownie ten sam adres w tej samej przeglądarce i podłącza telefon do systemu stereo. Jeśli aplikacja ma działać z ekranu początkowego, czynności przygotowawcze i próbę wykonuje z tej ikony.
-3. **Próba stereo** podaje kolejno lewy, prawy i środkowy sygnał. Do ustawienia poziomu szczytowego służy **Ustawienia próby → Odsłuch od 6:00**. Odsłuch kończy się po dwóch minutach. Można go zatrzymać wcześniej.
-4. **Graj 8:00** uruchamia wykonanie od początku. Zostaw aplikację na ekranie. Po przerwaniu dźwięku przez system użyj przycisku **Wznów dźwięk**, jeśli się pojawi. **Zatrzymaj** wymaga potwierdzenia podczas koncertu.
-
-Aby zachować wykonanie z próby, zapisz numer lub zaznacz **Powtarzaj ten wariant**. Numer zapasowego nagrania to **261207**. Wpisanie go i zaznaczenie powtarzania odtwarza tę samą partyturę.
-
-| Czas | Prowadzenie | Partia telefonu |
+| Czas | Prowadzi | Co gra telefon |
 | --- | --- | --- |
-| 0:00–2:00 | Sebastian Dembski | 14 sekund ciszy, pięć rozproszonych fraz. Dwa drewniane impulsy i opadający rezonans. |
-| 2:00–4:00 | Jan Skorupa | Dziedziczone warianty, krótkie powtórzenia i luki na odpowiedź. |
-| 4:00–6:00 | Robert Gogol | Lewy atak, prawa odpowiedź formantowa. Ostatnia para pozostaje otwarta. |
-| 6:00–8:00 | Wojtech Malina | Rezonans w stereo, łamany rytm, bas i ziarna. Cisza 6:45–6:47. O 7:50 wraca para stuknięć, trzeci dźwięk należy do tria. |
+| 0:00–2:00 | Sebastian Dembski | 14 sekund na wejście Sebastiana, potem centralne, wolno narastające fale szumu w dole pasma. W ustawieniach można dodać jeden dźwięk pedałowy (25–100 Hz). |
+| 2:00–4:00 | Jan Skorupa | Krótkie paczki wyładowań, suchych styków i tarcia. Rotujące odstępy 3–2–5–3 oraz podziały pojedynczych przerw na 3, 5 lub 7. Pomiędzy paczkami zostaje miejsce na odpowiedź. |
+| 4:00–6:00 | Robert Gogol | Asymetryczne uderzenia skrzydeł, niestabilna prędkość lotu i mijanki stereo. Kolejne przeloty rozrzedzają cykl skrzydeł, aż każda repetycja uruchamia osobny świergot laserowy. Późniejsze przeloty zostawiają cięte i odwrócone ślady. |
+| 6:00–8:00 | Wojtech Malina | Dwadzieścia cztery pełne wypowiedzenia „Siedzimy przy stołach, które mieliśmy przewracać”. Pod spodem łamana perkusja na siatce 192 BPM, krótsze i dłuższe takty, mikroserie oraz fragmenty materiału roju. Pauza 6:45–6:47. Ostatnie zdanie wybrzmiewa samo. |
 
-## Uruchomienie lokalne
+## Telefon Roberta
 
-W katalogu repozytorium wykonaj `python3 -m http.server 8000`, a następnie otwórz `http://localhost:8000/`. Na urządzeniu koncertowym użyj adresu HTTPS GitHub Pages. Zapis offline obejmuje interfejs, syntezator i kod wykonawczy.
+1. Otwórz aktualny **link do instrumentu** w Safari lub Chrome, przy dostępie do sieci. Kliknij **Przygotuj offline**. Potwierdzeniem jest **Gotowe offline · II**.
+2. Włącz tryb samolotowy. Zamknij i ponownie otwórz kartę z tym samym adresem. Sprawdź **Próba stereo** (lewy, prawy, środek) oraz **Ustawienia próby → Od 6:00 · Mantra**.
+3. Po otrzymaniu stroju Sebastiana wybierz **Szum i dźwięk pedałowy**, a następnie wpisz częstotliwość. Ustawienie dotyczy wyłącznie pierwszej części i zapisuje się na telefonie. W trybie **Szum basowy** pole częstotliwości jest nieaktywne.
+4. **Graj 8:00** uruchamia całość od początku. Zostaw aplikację na ekranie. Po przerwaniu dźwięku przez system wybierz **Wznów dźwięk**, jeśli przycisk się pojawi. **Zatrzymaj** wymaga potwierdzenia podczas koncertu.
 
-## Budowa
+Aby powtórzyć konkretną realizację, zapisz numer lub zaznacz **Powtarzaj ten wariant**. Zapasowy plik koncertowy to wariant **261207** z basem szumowym.
 
-- `music.js` generuje z podanego ziarna listę zdarzeń i źródłowe przebiegi. Silnik renderuje stereo w odcinkach o wspólnej osi czasu, przy 44,1 kHz.
-- `stage.js` planuje bufory z wyprzedzeniem według zegara Web Audio. Ten sam zegar wyznacza wskazania pulpitu i koniec po 480 sekundach.
-- `sw.js` zapisuje wszystkie zasoby wymagane do ponownego otwarcia. Przy zmianie aplikacji zmień identyfikator wersji pamięci podręcznej w obu plikach.
+## Głos i silnik
+
+Zdanie zostało wyrenderowane w języku polskim syntezatorem Piper z głosem Gosia. W repozytorium jest jeden suchy plik WAV mono. Syntezator i model językowy nie są instalowane na telefonie. Cała wypowiedź pozostaje pośrodku panoramy. Podczas każdego powtórzenia obwiednia ścisza perkusję, a po ostatniej spółgłosce przywraca jej pełny poziom.
+
+[Karta modelu i pochodzenie nagrań](https://huggingface.co/rhasspy/piper-voices/blob/main/pl/pl_PL/gosia/medium/MODEL_CARD)
+
+Silnik w music.js renderuje stereofoniczne odcinki przy 44,1 kHz. Wspólna oś czasu zapewnia ciągłość między odcinkami. Aby uruchomić projekt lokalnie, wykonaj w katalogu repozytorium `python3 -m http.server 8000` i otwórz `http://localhost:8000/koncert.html`. Pliki koncertowe, w tym głos, należą do jednego wersjonowanego zestawu w sw.js.
