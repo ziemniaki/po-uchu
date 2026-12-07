@@ -24,7 +24,7 @@ const say=s=>{$("status").textContent=s};
 const materials=["Ciśnienie basu","Styki i wyładowania","Rój i skanowanie","Mantra i perkusja"];
 async function bankReady(){
   if(waves)return;
-  const response=await fetch("./mantra.wav?v=2");
+  const response=await fetch("./mantra.wav?v=3");
   if(!response.ok)throw Error("voice download");
   waves=bank(new Uint8Array(await response.arrayBuffer()));
 }
@@ -74,6 +74,7 @@ function end(natural=false){
   session=null; confirmStop=false;clearInterval(s.timer);
   const now=ac.currentTime;
   s.gain.gain.cancelScheduledValues(now);
+  s.gain.gain.setValueAtTime(s.gain.gain.value,now);
   s.gain.gain.setTargetAtTime(0,now,.006);
   for(const node of s.nodes){try{node.stop(now+.035)}catch{}}
   setTimeout(()=>s.gain.disconnect(),70);
@@ -138,7 +139,7 @@ async function begin(from=0,test=false){
     let seed=Number(value)>>>0;
     if(!test && runNumber && !$("repeat").checked && seed===lastSeed)seed=drawSeed();
     if(!test){field.value=seed;lastSeed=seed;runNumber++;remember()}
-    const s={from,next:from,test,seed,events:test?[]:score(seed,hz),nodes:new Set(),gain:ac.createGain()};
+    const s={from,firstSound:from>0,next:from,test,seed,events:test?[]:score(seed,hz,waves.mantra.length/SR),nodes:new Set(),gain:ac.createGain()};
     s.gain.connect(ac.destination);s.origin=ac.currentTime+.12;session=s;
     if(test){
       const dur=4.5, channels=[new Float32Array(SR*dur),new Float32Array(SR*dur)];
@@ -213,7 +214,7 @@ function figure(time,seed){
 window.addEventListener("resize",()=>figure(lastTime,session?.seed||0));
 figure(0,0);
 
-const cacheName="po-uchu-stage-v2", files=["koncert.html","stage.css?v=2","music.js?v=2","stage.js?v=2","mantra.wav?v=2"];
+const cacheName="po-uchu-stage-v3", files=["koncert.html","stage.css?v=3","music.js?v=3","stage.js?v=3","mantra.wav?v=3"];
 async function checkOffline(){
   if(!("caches" in window) || !navigator.serviceWorker?.controller)return false;
   const worker=navigator.serviceWorker.controller, channel=new MessageChannel();
@@ -227,7 +228,7 @@ async function checkOffline(){
   return (await Promise.all(files.map(f=>cache.match(new URL(f,document.baseURI))))).every(Boolean);
 }
 function offlineState(ok){
-  offlineOK=ok;$("badge").textContent=ok?"● Gotowe offline · II":"Edycja II";
+  offlineOK=ok;$("badge").textContent=ok?"● Gotowe offline · III":"Edycja III";
   $("badge").classList.toggle("ready",ok);
 }
 $("prepare").onclick=async()=>{
@@ -244,7 +245,7 @@ $("prepare").onclick=async()=>{
         await new Promise(resolve=>setTimeout(resolve,150));
       }
     }
-    offlineState(true);say("Gotowe offline · II. W trybie samolotowym otwórz stronę ponownie i sprawdź odsłuch mantry.");
+    offlineState(true);say("Gotowe offline · III. W trybie samolotowym otwórz stronę ponownie i sprawdź odsłuch mantry.");
   }catch{
     offlineState(false);say("Nie udało się potwierdzić zapisu. Otwórz link w Safari lub Chrome przy dostępie do sieci i ponów.");
   }finally{$("prepare").disabled=!!session||starting}

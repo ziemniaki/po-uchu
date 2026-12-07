@@ -1,7 +1,7 @@
 "use strict";
-const KEY="po-uchu-stage-v2";
+const KEY="po-uchu-stage-v3";
 const base=self.registration.scope;
-const urls=["koncert.html","music.js?v=2","stage.js?v=2","stage.css?v=2","mantra.wav?v=2"].map(n=>new URL(n,base).href);
+const urls=["koncert.html","music.js?v=3","stage.js?v=3","stage.css?v=3","mantra.wav?v=3"].map(n=>new URL(n,base).href);
 self.addEventListener("install",e=>e.waitUntil((async()=>{
   const cache=await caches.open(KEY);
   await cache.addAll(urls.map(url=>new Request(url,{cache:"reload"})));
